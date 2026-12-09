@@ -1,0 +1,9 @@
+# Never commit personal data: backups, exports, photos, test screenshots
+*.json
+*.jpg
+*.jpeg
+*.heic
+backup*
+cavalier-backup*
+screenshots/
+.DS_Store
