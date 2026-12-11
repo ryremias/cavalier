@@ -77,6 +77,7 @@ label.f{display:grid;gap:4px;font-size:14px;font-weight:600;color:var(--mute)}
 .px-chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin:8px 0}.px-chips button{flex:none;min-height:40px;padding:0 14px;border-radius:99px;border:1px solid var(--line);background:var(--card2);color:var(--ink);font:600 14px var(--disp);cursor:pointer}.px-chips button[aria-pressed=true]{background:var(--navy);color:#ff9a3c;border-color:var(--navy)}
 .pxrow{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;text-align:left;padding:11px 4px;min-height:52px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);font:inherit;cursor:pointer}.pxrow:active{background:var(--card2)}.pxrow b{font-weight:600}.pxh{font:700 12px var(--disp);letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:14px 0 2px}
 .chk{display:flex;align-items:center;gap:12px;flex-wrap:nowrap;min-height:48px;cursor:pointer}.chk input{flex:none;width:24px;height:24px;margin:0;accent-color:var(--or)}
+.qbtn{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;text-align:left;padding:12px 14px;margin-bottom:8px;border-radius:14px;border:1px solid #4a5a8a;background:rgba(255,255,255,.06);color:#f2f4f9;font:inherit;line-height:1.35;cursor:pointer}.qbtn b{flex:none;color:#ff9a3c;font:700 14px var(--disp)}.qbtn:active{background:rgba(255,255,255,.12)}
 .tag.side{background:var(--card2);color:var(--or2);border:1px solid var(--line)}
 .set.warm .n{color:var(--warn)}
 .eff{display:flex;gap:3px}
@@ -368,7 +369,7 @@ function parseJ(t){const m=String(t).match(/\{[\s\S]*\}/);return JSON.parse(m?m[
 async function ask(prompt,json,images){if(!sample)throw new Error('Claude is not available in this view.');const r=await sample(prompt,images&&images.length?{cache:false,images}:{cache:false});return json?parseJ(r.text):r.text}
 function ctx(){
   const t=today(),p=profile(),tg=tgt(t),ws=wList().slice(-12).map(w=>({date:w.date,type:w.type,sets:(w.ex||[]).reduce((s,e)=>s+(e.sets||[]).filter(x=>x.done&&!x.warm).length,0)}));
-  const deb=wList().filter(w=>w.debrief).slice(-10).map(w=>({date:w.date,type:w.type,said:String(w.debrief.raw||'').slice(0,300),followUps:w.debrief.followUps,pain:w.debrief.pain}));
+  const deb=wList().filter(w=>w.debrief).slice(-10).map(w=>({date:w.date,type:w.type,said:String(w.debrief.raw||'').slice(0,300),followUps:w.debrief.followUps,answers:w.debrief.answers?Object.entries(w.debrief.answers).filter(([,v])=>v&&v.a).map(([k,v])=>({q:(w.debrief.followUps||[])[k],a:v.a})):[],pain:w.debrief.pain}));
   const nut=[];for(let i=1;i<=7;i++){const d=addD(t,-i),x=totals(d);if(x.n)nut.push({date:d,kcal:Math.round(x.kcal),protein:Math.round(x.protein),fullyLogged:!!day(d).fullyLogged})}
   return {today:t,last7Days:Array.from({length:7},(_,i)=>dayDetail(addD(t,-i-1))),profile:{heightIn:p.heightIn,age:p.age,sex:p.sex,goalWeight:p.goalWeight,goalDate:p.goalDate},targets:tg,trendWeight:r1(trendOn(t)||0)||null,rateLbPerWeek:rateLbWk()==null?null:r1(rateLbWk()),recentWorkouts:ws,recentDebriefs:deb,last7DaysNutrition:nut,injuries:injOpen().map(x=>({part:x.part,status:x.status,since:x.started,recent:x.log.slice(-3),exercises:Object.entries(x.ex).map(([id,a])=>({lift:exById(id)?.name,action:a}))})),deload:deloadOn()?{until:deloadOn().end}:null,sleepLast7:Array.from({length:7},(_,i)=>day(addD(t,-i)).sleep??null),cardioMinThisWeek:cardioMinWeek(t),cardioMinLastWeek:cardioMinWeek(addD(weekStart(t),-1)),insights:insights().rows.filter(r=>r.diff!=null&&Math.abs(r.diff)>=1).map(r=>({factor:r.label,strengthDiffPct:r1(r.diff),n:[r.ny,r.nn]})),liftGoals:coach().liftGoals.map(g=>({lift:exById(g.exId)?.name,weight:g.w,reps:g.reps,by:g.by,bestE1rm:r1(bestSet(g.exId)?.v||0)})),focusGoals:coach().focus};
 }
@@ -477,9 +478,31 @@ function recapFacts(){
   const cm=cardioMinWeek(t);if(cm)out.push(`Cardio this week: ${cm} min.`);for(const x of injOpen().slice(0,2)){const l=injLast(x);out.push(`${x.part}: ${x.status}${l.level!=null?', last pain '+l.level+'/10':''}.`)}
   const nt=nextType();out.push(nt.done?`Today: ${CAP[nt.done]} done.`:nt.next==='rest'?'Today: lifting off day. Cardio is fine.':`Today: ${CAP[nt.next]} day.`);
   if(!day(t).weight)rem.push('Weigh in');if(day(t).sleep==null)rem.push('Log sleep');if(photoDue().due)rem.push('Progress photos');if(deloadOn())rem.push('Deload: keep it light');if(!day(t).checks?.creatine)rem.push('Creatine');if(yt.n&&!day(y).fullyLogged)rem.push('Mark yesterday fully logged');
-  for(const w of wList().filter(w=>w.debrief?.followUps?.length).slice(-1))for(const f of w.debrief.followUps)rem.push(f);
-  return {out,rem};
+  return {out,rem,qs:openQs()};
 }
+function openQs(){const out=[];const since=addD(today(),-10);for(const w of wList().filter(w=>w.date>=since&&w.debrief?.followUps?.length).slice(-2)){const A=w.debrief.answers||{};w.debrief.followUps.forEach((q,i)=>{if(!A[i])out.push({wid:w.id,i,q:String(q),date:w.date,type:w.type})})}return out}
+function sheetAnswer(wid,i){const w=S.workouts[wid];if(!w)return;const q=w.debrief.followUps[i],A=(w.debrief.answers||{})[i];const hit=(w.ex||[]).find(e=>q.toLowerCase().includes(String(e.name).toLowerCase().split(' ').slice(-1)[0]));
+  openSheet(`<h2>Coach asked</h2><p style="font-size:18px;margin-top:0">${esc(q)}</p><p class="small mute" style="margin-top:-6px">From your ${CAP[w.type]||''} debrief, ${nice(w.date)}</p>
+  ${A&&A.a?`<div class="msg u" style="margin-left:auto">${esc(A.a)}</div>${A.reply?`<div class="card coach" style="margin:8px 0"><p>${esc(A.reply)}</p></div>`:ui.ansBusy?'<p class="mute">Coach is reading…</p>':''}
+    <button class="btn pri wide" data-close>Done</button>`:`
+  <textarea id="ansTxt" rows="3" placeholder="Your answer" autofocus></textarea>
+  ${dict?'<button class="btn sm" data-mic="ansTxt" type="button" style="margin-top:6px">Speak</button>':''}
+  <button class="btn pri wide" data-ansgo="${wid}.${i}" style="margin-top:10px">Send answer</button>
+  ${hit?`<button class="btn wide" data-editw="${wid}" style="margin-top:8px">Fix ${esc(hit.name)} in that workout</button>`:''}
+  <button class="btn ghost wide" data-ansskip="${wid}.${i}" style="margin-top:8px">Not relevant, skip it</button>`}`)}
+async function sendAnswer(wid,i){const a=$('#ansTxt').value.trim();if(!a){$('#ansTxt').focus();return}const w=S.workouts[wid];const q=w.debrief.followUps[i];
+  const setA=v=>{const cur=S.workouts[wid];put('workouts',wid,{...cur,debrief:{...cur.debrief,answers:{...(cur.debrief.answers||{}),[i]:{...((cur.debrief.answers||{})[i]||{}),...v}}}})};
+  setA({a,at:Date.now()});ui.ansBusy=true;sheetAnswer(wid,i);
+  let j=null;if(sample)try{j=await ask(`${TONE}
+
+Data: ${JSON.stringify(ctx())}
+You asked the lifter after their ${w.type} workout on ${w.date}: ${JSON.stringify(q)}
+Their answer: ${JSON.stringify(a)}
+
+Reply as JSON only: {"reply":string (1-3 short sentences: acknowledge and say what to do next; if the answer reveals a logging mistake, tell them which workout and set to fix),"pain":[{"bodyPart":string,"level":number 0-10 or null,"note":string}] (only pain or discomfort the answer reports now; empty if none or if it says the pain is gone)}`,true)}catch(e){}
+  ui.ansBusy=false;setA({reply:j?.reply?String(j.reply):''});
+  for(const p of (Array.isArray(j?.pain)?j.pain:[]))painToInjury(p,today());if(j?.pain?.length)toast('Added to your injury log');
+  if(!$('#sheet').classList.contains('hide')&&$('#ansTxt')==null)sheetAnswer(wid,i)}
 let recapBusy=false;
 async function maybeRecap(){const t=today();if(recapBusy||!sample||new Date().getHours()<6||day(t).recap||!COLS.every(c=>loaded[c])||!S.meta.profile)return;recapBusy=true;await genRecap();recapBusy=false}
 async function genRecap(){const t=today(),monday=pd(t).getDay()===1;const f=recapFacts();
@@ -495,7 +518,8 @@ function recapCard(){const t=today(),d=day(t),f=recapFacts(),n=(d.chat||[]).leng
   return `<div class="card coach"><div class="spread"><h2>${pd(t).getDay()===1?'Monday review':'Daily recap'}</h2><span class="small mute">${nice(t)}</span></div>
   ${d.recap&&d.recap.text?`<p>${esc(d.recap.text)}</p>`:f.out.map(x=>`<p>${esc(x)}</p>`).join('')}
   ${!d.recap&&sample&&new Date().getHours()>=6?'<p class="small mute">Coach is writing your recap…</p>':''}
-  ${f.rem.length?`<div class="row" style="margin-top:8px">${f.rem.map(r=>`<button class="tag or" data-rem="${esc(r)}" style="cursor:pointer;min-height:28px">${esc(r)}</button>`).join('')}</div>`:''}
+  ${f.rem.length?`<div class="row" style="margin-top:8px">${f.rem.map(r=>`<button class="tag or" data-rem="${esc(r)}" style="cursor:pointer;min-height:36px">${esc(r)}</button>`).join('')}</div>`:''}
+  ${f.qs.length?`<h3 style="margin:16px 0 6px">Coach asked</h3>${f.qs.map(x=>`<button class="qbtn" data-ans="${x.wid}.${x.i}"><span>${esc(x.q)}</span><b>Answer ›</b></button>`).join('')}`:''}
   ${sample?`<div class="chips scroll" style="margin-top:12px">${['How am I tracking?','What should I eat today?','Focus for my next workout?'].map(q=>`<button class="chip" data-askq="${esc(q)}">${q}</button>`).join('')}</div>
   <div class="row" style="margin-top:10px"><button class="btn sm pri" data-coach>Ask coach${n?` (${n})`:''}</button><button class="btn sm ghost" id="reRecap" style="color:#f2f4f9;border-color:#4a5a8a">Refresh recap</button></div>`:''}</div>`}
 function checkCard(D){const d=day(D),tr=trendOn(D),isT=D===today(),sl=d.sleep,CH=[6,6.5,7,7.5,8,8.5,9];
@@ -905,6 +929,9 @@ document.addEventListener('click',e=>{
   if(ds.coachlift){ui.chatLift=ds.coachlift;return sheetChat(true)}
   if(ds.askq!=null){if($('#sheet').classList.contains('hide')||!$('#chatBody')){ui.chatLift=ui.chatLift||null;sheetChat(false)}return sendChat(ds.askq)}
   if(T.id==='chatGo')return sendChat($('#chatTxt').value);
+  if(ds.ans){const[w,i]=ds.ans.split('.');return sheetAnswer(w,+i)}
+  if(ds.ansgo){const[w,i]=ds.ansgo.split('.');sendAnswer(w,+i);return}
+  if(ds.ansskip){const[w,i]=ds.ansskip.split('.');const cur=S.workouts[w];put('workouts',w,{...cur,debrief:{...cur.debrief,answers:{...(cur.debrief.answers||{}),[i]:{skipped:true,at:Date.now()}}}});closeSheet();toast('Skipped',()=>{const c2=S.workouts[w];const A={...(c2.debrief.answers||{})};delete A[i];put('workouts',w,{...c2,debrief:{...c2.debrief,answers:A}})});return}
   if(ds.rem!=null){const r=ds.rem;if(r==='Weigh in'){$('#wIn')?.focus();$('#wIn')?.scrollIntoView({block:'center'})}else if(r==='Log sleep')$('#sleepRow')?.scrollIntoView({block:'center',behavior:'smooth'});else if(r==='Progress photos')sheetPhotos();else if(r==='Creatine')$('[data-check=creatine]')?.scrollIntoView({block:'center',behavior:'smooth'});else if(r==='Mark yesterday fully logged'){ui.date=addD(today(),-1);setTab('food')}return}
   if(ds.check){const D=ui.date,d=day(D);saveDay(D,{checks:{...d.checks,[ds.check]:!d.checks?.[ds.check]}});return}
   if(ds.sleep!=null){const D=ui.date,v=+ds.sleep;saveDay(D,{sleep:day(D).sleep===v?null:v});return}
@@ -914,7 +941,7 @@ document.addEventListener('click',e=>{
   if(ds.ec){const[D,id]=ds.ec.split('|');return sheetCardio(D,id)}
   if(ds.pastw)return sheetPastW(ds.pastw);
   if(ds.pwt)return addPastW(ui.pastD||today(),ds.pwt);
-  if(ds.editw){ui.editW=ds.editw;ui.debrief=null;render(true);scrollTo(0,0);return}
+  if(ds.editw){ui.editW=ds.editw;ui.debrief=null;if(!$('#sheet').classList.contains('hide'))closeSheet();if(ui.tab!=='train')setTab('train');else render(true);scrollTo(0,0);return}
   if(T.id==='debEdit'){const id=ui.debrief,w=S.workouts[id];put('workouts',id,{...w,debrief:{...w.debrief,saved:false,prevPain:w.debrief?.pain||[]}});return}
   if(ds.ef)return sheetFoodEdit(ds.ef);
   if(ds.fesave){const D=ui.date,dd=day(D),id=ds.fesave,k=num($('#feK').value);if(k==null){$('#feK').focus();return}saveDay(D,{food:dd.food.map(f=>f.id===id?{...f,name:$('#feN').value.trim()||f.name,kcal:k,protein:num($('#feP').value)||0,time:$('#feT').value||f.time,slot:$('#feS').value}:f)});closeSheet();toast('Saved');return}
